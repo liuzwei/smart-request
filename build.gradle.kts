@@ -10,7 +10,7 @@ plugins {
 
 group = "dev.smartrequest"
 // Pre-release suffix keeps this compatibility line below main's 1.2.0 on IDEs where both can install.
-version = "1.2.4-2024.3"
+version = "1.2.5-2024.3"
 
 repositories {
     mavenCentral()
@@ -95,12 +95,9 @@ intellijPlatform {
 
         changeNotes = """
             <ul>
-              <li>新增 MCP 工具测试：连接 MCP 服务器、列出工具并直接调用，支持 Streamable HTTP 与 HTTP + SSE 两种传输。</li>
-              <li>MCP 连接支持自定义 Header（如 Authorization），工具参数和连接 Header 都支持 {{变量}} 与 {{函数()}} 模板，例如 {{concat('Bearer ', token)}}。</li>
-              <li>左侧栏改为 Requests / Scenarios / MCP 三个可独立折叠展开的分区，点击分区内的请求、场景或 MCP 连接才切换右侧内容。</li>
-              <li>MCP 分区支持添加、编辑、删除连接，连接右键可刷新和编辑。</li>
-              <li>MCP 工具列表按「工具名 + 说明」两行展示，长描述折叠为单行并保留悬停提示。</li>
-              <li>工具栏移除了 Spring 与 MCP 按钮：Spring 扫描改在分组右键菜单 Import Spring Endpoints，MCP 改在左侧栏操作。</li>
+              <li>MCP 工具测试的 Request Parameters 新增 Format 按钮，一键把参数的 JSON 重新缩进；无法识别的输入保持原样并给出提示。</li>
+              <li>MCP 工具测试的 Response 新增 Pretty JSON 开关，可在格式化结果和服务器原始返回之间切换。</li>
+              <li>MCP 工具测试的 Response 新增 Copy 按钮，复制当前看到的内容。</li>
               <li>修复了一些 bug。</li>
             </ul>
         """.trimIndent()

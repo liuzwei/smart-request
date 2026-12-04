@@ -82,4 +82,82 @@ class McpToolListUiTest : BasePlatformTestCase() {
         }
         EdtTestUtil.runInEdtAndWait<RuntimeException> { Disposer.dispose(panel) }
     }
+
+    // ---------------------------------------------------------------- JSON formatting
+
+    fun testFormatReindentsCompactArguments() {
+        val panel = newPanel()
+        EdtTestUtil.runInEdtAndWait<RuntimeException> {
+            panel.setArgumentsTextForTest("""{"workshopId":0,"name":"demo"}""")
+            panel.formatArgumentsForTest()
+            val text = panel.argumentsTextForTest()
+            assertTrue("Should be indented: $text", text.contains("\n  "))
+            assertTrue("Keys must survive: $text", text.contains("\"workshopId\""))
+            assertTrue("Values must survive: $text", text.contains("\"demo\""))
+        }
+        EdtTestUtil.runInEdtAndWait<RuntimeException> { Disposer.dispose(panel) }
+    }
+
+    /**
+     * The formatter is a display helper, not a validator: it rewrites what it recognises as JSON and
+     * leaves anything else alone instead of destroying a half-typed or non-JSON argument.
+     */
+    fun testFormatLeavesNonJsonUntouched() {
+        val panel = newPanel()
+        EdtTestUtil.runInEdtAndWait<RuntimeException> {
+            val notJson = "workshopId=1&name=demo"
+            panel.setArgumentsTextForTest(notJson)
+            panel.formatArgumentsForTest()
+            assertEquals("Non-JSON input must not be rewritten", notJson, panel.argumentsTextForTest())
+        }
+        EdtTestUtil.runInEdtAndWait<RuntimeException> { Disposer.dispose(panel) }
+    }
+
+    fun testResponseIsPrettyByDefaultAndRawWhenUnchecked() {
+        val panel = newPanel()
+        EdtTestUtil.runInEdtAndWait<RuntimeException> {
+            val compact = """[{"type":"text","text":"ok"}]"""
+            panel.showRawResponseForTest(compact)
+
+            val pretty = panel.responseTextForTest()
+            assertTrue("Default view should be indented: $pretty", pretty.contains("\n  "))
+
+            panel.setPrettyForTest(false)
+            assertEquals("Unchecked must show the server text verbatim", compact, panel.responseTextForTest())
+
+            panel.setPrettyForTest(true)
+            assertTrue("Re-checking reformats again", panel.responseTextForTest().contains("\n  "))
+        }
+        EdtTestUtil.runInEdtAndWait<RuntimeException> { Disposer.dispose(panel) }
+    }
+
+    fun testCopyButtonIsDisabledUntilThereIsAResponse() {
+        val panel = newPanel()
+        EdtTestUtil.runInEdtAndWait<RuntimeException> {
+            assertFalse(panel.copyEnabledForTest())
+            panel.showRawResponseForTest("""{"ok":true}""")
+            assertTrue(panel.copyEnabledForTest())
+        }
+        EdtTestUtil.runInEdtAndWait<RuntimeException> { Disposer.dispose(panel) }
+    }
+
+    fun testCopyPutsTheVisibleResponseOnTheClipboard() {
+        val panel = newPanel()
+        EdtTestUtil.runInEdtAndWait<RuntimeException> {
+            val compact = """[{"type":"text","text":"ok"}]"""
+            panel.showRawResponseForTest(compact)
+            panel.copyResponseForTest()
+
+            val clipboard = com.intellij.openapi.ide.CopyPasteManager.getInstance()
+                .getContents(java.awt.datatransfer.DataFlavor.stringFlavor) as? String
+            assertNotNull("The clipboard should hold the response", clipboard)
+            assertEquals(
+                "The copied text must match what the editor shows",
+                panel.responseTextForTest(),
+                clipboard
+            )
+            assertTrue("And it must be the formatted view", clipboard!!.contains("\n  "))
+        }
+        EdtTestUtil.runInEdtAndWait<RuntimeException> { Disposer.dispose(panel) }
+    }
 }

@@ -3,6 +3,15 @@
 本项目的重要变更都会记录在这里，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.2.5-2024.3] - 2026-12-04
+
+### Added
+
+- MCP 工具测试的 `Request Parameters` 新增 `Format` 按钮，用与 HTTP Body 相同的格式化逻辑重新缩进参数 JSON。
+  格式化器是展示用途而非校验器：无法识别的输入保持原样，不会破坏刚写到一半的内容。
+- MCP 工具测试的 `Response` 新增 `Pretty JSON` 开关（默认开启）和 `Copy` 按钮。关掉开关可以看到服务器返回的原始
+  紧凑文本，`Copy` 复制当前编辑器里看到的内容。
+
 ## [1.2.4-2024.3] - 2026-12-04
 
 ### Added

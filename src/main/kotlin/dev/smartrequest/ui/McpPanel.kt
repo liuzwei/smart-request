@@ -5,6 +5,7 @@ import com.intellij.json.JsonFileType
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.components.service
 import com.intellij.openapi.editor.ScrollType
+import com.intellij.openapi.ide.CopyPasteManager
 import com.intellij.openapi.project.Project
 import com.intellij.ui.EditorTextField
 import com.intellij.ui.JBColor
@@ -30,12 +31,14 @@ import java.awt.Dimension
 import java.awt.FlowLayout
 import java.awt.Font
 import java.awt.event.MouseAdapter
+import java.awt.datatransfer.StringSelection
 import java.awt.event.MouseEvent
 import java.util.concurrent.CancellationException
 import javax.swing.DefaultComboBoxModel
 import javax.swing.DefaultListCellRenderer
 import javax.swing.DefaultListModel
 import javax.swing.JButton
+import javax.swing.JCheckBox
 import javax.swing.JComboBox
 import javax.swing.JComponent
 import javax.swing.JLabel
@@ -121,11 +124,25 @@ class McpPanel(
     private val cancelButton = JButton("Cancel").apply {
         isVisible = false
     }
+    /** Pretty-prints the arguments editor, the same way the HTTP body editor formats JSON. */
+    private val formatParamsButton = JButton("Format").apply {
+        toolTipText = "Reformat the JSON arguments"
+        addActionListener { formatArguments() }
+    }
     private val statusLabel = JBLabel("").apply {
         foreground = UIUtil.getContextHelpForeground()
     }
 
     // --- response ---
+    private val prettyCheck = JCheckBox("Pretty JSON", true).apply {
+        isOpaque = false
+        addActionListener { renderResponse() }
+    }
+    private val copyResponseButton = JButton("Copy").apply {
+        toolTipText = "Copy the response to the clipboard"
+        isEnabled = false
+        addActionListener { copyResponse() }
+    }
     private val responseEditor = EditorTextField("", project, JsonFileType.INSTANCE).apply {
         setOneLineMode(false)
         setViewer(true)
@@ -138,6 +155,13 @@ class McpPanel(
             }
         }
     }
+
+    /**
+     * The response exactly as the server sent it (the compacted `content` array). Kept so the
+     * `Pretty JSON` toggle can switch between the formatted view and the original text without
+     * another call.
+     */
+    private var rawResponse: String = ""
 
     private var selectedTool: McpToolDef? = null
     private var loadingTools = false
@@ -248,6 +272,7 @@ class McpPanel(
             isOpaque = false
             add(callButton)
             add(cancelButton)
+            add(formatParamsButton)
             add(statusLabel)
         }
 
@@ -265,9 +290,57 @@ class McpPanel(
         val panel = JBPanel<JBPanel<*>>(BorderLayout(0, 4)).apply {
             border = JBUI.Borders.empty(0, 4, 4, 6)
         }
-        panel.add(JBLabel("Response").apply { font = font.deriveFont(Font.BOLD) }, BorderLayout.NORTH)
+        val header = JPanel(BorderLayout()).apply {
+            isOpaque = false
+            add(JBLabel("Response").apply { font = font.deriveFont(Font.BOLD) }, BorderLayout.WEST)
+            add(
+                JPanel(FlowLayout(FlowLayout.RIGHT, 4, 0)).apply {
+                    isOpaque = false
+                    add(prettyCheck)
+                    add(copyResponseButton)
+                },
+                BorderLayout.EAST
+            )
+        }
+        panel.add(header, BorderLayout.NORTH)
         panel.add(responseEditor, BorderLayout.CENTER)
         return panel
+    }
+
+    // ---------------------------------------------------------------- formatting
+
+    /**
+     * Re-indents the arguments editor. Invalid JSON leaves the text untouched and explains why, so a
+     * half-typed object is never destroyed by pressing Format.
+     */
+    private fun formatArguments() {
+        val text = argumentsEditor.text
+        if (text.isBlank()) {
+            setStatusWarning(null)
+            return
+        }
+        val formatted = JsonPrettyPrinter.prettyPrintOrNull(text)
+        if (formatted == null) {
+            setStatusWarning("Arguments are not valid JSON.")
+        } else {
+            argumentsEditor.text = formatted
+            setStatusWarning(null)
+        }
+    }
+
+    /** Shows [rawResponse] formatted or as-is, following the Pretty JSON checkbox. */
+    private fun renderResponse() {
+        val raw = rawResponse
+        responseEditor.text = if (prettyCheck.isSelected) formatResponse(raw) else raw
+        copyResponseButton.isEnabled = raw.isNotBlank()
+    }
+
+    private fun copyResponse() {
+        val text = responseEditor.text
+        if (text.isBlank()) return
+        CopyPasteManager.getInstance().setContents(StringSelection(text))
+        statusLabel.text = "Response copied to clipboard"
+        statusLabel.foreground = UIUtil.getContextHelpForeground()
     }
 
     // ---------------------------------------------------------------- actions
@@ -359,7 +432,8 @@ class McpPanel(
         calling = true
         setCalling(true)
         setStatusWarning(null)
-        responseEditor.text = ""
+        rawResponse = ""
+        renderResponse()
 
         val client = newClient()
         currentClient = client
@@ -374,11 +448,15 @@ class McpPanel(
                         val cause = McpClient.describeError(error)
                         if (cause == "Cancelled") return@invokeLater
                         setStatusWarning(cause)
-                        responseEditor.text = "Error: $cause"
+                        rawResponse = "Error: $cause"
+                        // The error text is not JSON, so show it verbatim.
+                        responseEditor.text = rawResponse
+                        copyResponseButton.isEnabled = true
                         return@invokeLater
                     }
                     if (result == null) return@invokeLater
-                    responseEditor.text = formatResponse(result.contentJson)
+                    rawResponse = result.contentJson
+                    renderResponse()
                     val durationText = "${result.durationMs}ms"
                     statusLabel.text = if (result.successful) {
                         "OK - $durationText"
@@ -470,6 +548,26 @@ class McpPanel(
     internal fun toolsListForTest(): JList<McpToolDef> = toolsList
     internal fun responseTextForTest(): String = responseEditor.text
     internal fun paramsLabelForTest(): String = paramsLabel.text
+    internal fun argumentsTextForTest(): String = argumentsEditor.text
+    internal fun setArgumentsTextForTest(text: String) {
+        argumentsEditor.text = text
+    }
+
+    internal fun formatArgumentsForTest() = formatArguments()
+
+    /** Feeds a response through the same rendering path a real call uses, without a network round. */
+    internal fun showRawResponseForTest(raw: String) {
+        rawResponse = raw
+        renderResponse()
+    }
+
+    internal fun setPrettyForTest(enabled: Boolean) {
+        prettyCheck.isSelected = enabled
+        renderResponse()
+    }
+
+    internal fun copyResponseForTest() = copyResponse()
+    internal fun copyEnabledForTest(): Boolean = copyResponseButton.isEnabled
 
     /**
      * Renders one tool row and returns the two visible lines plus whether the name is bold.
