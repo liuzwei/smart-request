@@ -138,6 +138,15 @@ class McpPanel(
         isOpaque = false
         addActionListener { renderResponse() }
     }
+    private val wrapCheck = JCheckBox("Wrap lines", false).apply {
+        isOpaque = false
+        addActionListener { applyWrap() }
+    }
+    private val foldButton = JButton("Fold").apply {
+        toolTipText = "Fold / unfold JSON structures"
+        isEnabled = false
+        addActionListener { toggleFolding() }
+    }
     private val copyResponseButton = JButton("Copy").apply {
         toolTipText = "Copy the response to the clipboard"
         isEnabled = false
@@ -162,6 +171,9 @@ class McpPanel(
      * another call.
      */
     private var rawResponse: String = ""
+
+    /** Same fold behaviour as the HTTP response body, shared through [JsonEditorFolding]. */
+    private val folding = JsonEditorFolding(responseEditor)
 
     private var selectedTool: McpToolDef? = null
     private var loadingTools = false
@@ -296,7 +308,9 @@ class McpPanel(
             add(
                 JPanel(FlowLayout(FlowLayout.RIGHT, 4, 0)).apply {
                     isOpaque = false
+                    add(foldButton)
                     add(prettyCheck)
+                    add(wrapCheck)
                     add(copyResponseButton)
                 },
                 BorderLayout.EAST
@@ -331,8 +345,43 @@ class McpPanel(
     /** Shows [rawResponse] formatted or as-is, following the Pretty JSON checkbox. */
     private fun renderResponse() {
         val raw = rawResponse
+        // A document swap invalidates the old fold regions, so drop them before writing the text.
+        folding.clear()
         responseEditor.text = if (prettyCheck.isSelected) formatResponse(raw) else raw
+        responseEditor.setCaretPosition(0)
         copyResponseButton.isEnabled = raw.isNotBlank()
+        val foldable = raw.isNotBlank() && looksLikeJsonArray(raw)
+        foldButton.isEnabled = foldable
+        if (!foldable) {
+            foldButton.text = "Fold"
+            return
+        }
+        // The editor is created lazily; folds can only be added once it exists.
+        ApplicationManager.getApplication().invokeLater {
+            if (project.isDisposed) return@invokeLater
+            folding.install()
+            applyWrap()
+            updateFoldButton()
+        }
+    }
+
+    private fun toggleFolding() {
+        folding.toggle()
+        updateFoldButton()
+    }
+
+    private fun updateFoldButton() {
+        foldButton.text = if (folding.isCollapsed()) "Unfold" else "Fold"
+    }
+
+    private fun applyWrap() {
+        responseEditor.getEditor(true)?.settings?.isUseSoftWraps = wrapCheck.isSelected
+    }
+
+    /** Cheap shape check: only JSON objects and arrays are worth folding. */
+    private fun looksLikeJsonArray(raw: String): Boolean {
+        val trimmed = raw.trimStart()
+        return trimmed.startsWith("{") || trimmed.startsWith("[")
     }
 
     private fun copyResponse() {
@@ -449,9 +498,12 @@ class McpPanel(
                         if (cause == "Cancelled") return@invokeLater
                         setStatusWarning(cause)
                         rawResponse = "Error: $cause"
-                        // The error text is not JSON, so show it verbatim.
+                        // The error text is not JSON: show it verbatim and drop any fold state.
+                        folding.clear()
                         responseEditor.text = rawResponse
                         copyResponseButton.isEnabled = true
+                        foldButton.isEnabled = false
+                        foldButton.text = "Fold"
                         return@invokeLater
                     }
                     if (result == null) return@invokeLater
@@ -568,6 +620,8 @@ class McpPanel(
 
     internal fun copyResponseForTest() = copyResponse()
     internal fun copyEnabledForTest(): Boolean = copyResponseButton.isEnabled
+    internal fun foldEnabledForTest(): Boolean = foldButton.isEnabled
+    internal fun foldTextForTest(): String = foldButton.text
 
     /**
      * Renders one tool row and returns the two visible lines plus whether the name is bold.

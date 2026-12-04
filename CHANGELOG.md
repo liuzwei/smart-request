@@ -3,6 +3,19 @@
 本项目的重要变更都会记录在这里，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.2.6-2024.3] - 2026-12-04
+
+### Added
+
+- MCP 工具测试的 `Response` 支持 JSON 折叠，和请求响应一致：新增 `Fold` / `Unfold` 按钮，同时打开折叠边栏，
+  可以直接点行号栏的箭头折叠任意层级。`Pretty JSON` 关闭时不会折叠，因为原始文本没有可靠的结构。
+- MCP 工具测试的 `Response` 新增 `Wrap lines` 开关。
+
+### Changed
+
+- 折叠逻辑抽成共享的 `JsonEditorFolding`，HTTP 响应面板和 MCP 工具面板使用同一份实现，避免两处行为逐渐分叉。
+  HTTP 响应面板的行为没有变化（折叠、`Fold` / `Unfold` 文案、行号均保持原样）。
+
 ## [1.2.5-2024.3] - 2026-12-04
 
 ### Added

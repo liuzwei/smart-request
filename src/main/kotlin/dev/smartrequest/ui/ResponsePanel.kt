@@ -161,9 +161,8 @@ class ResponsePanel(
 
     /** The response currently displayed, if any; used by the scenario response viewer tests. */
     internal fun responseForTest(): HttpResponseData? = lastResponse
-
-    internal fun manualFoldCountForTest(): Int = manualFoldRegions.size
-    private val manualFoldRegions = ArrayList<com.intellij.openapi.editor.FoldRegion>()
+    internal fun manualFoldCountForTest(): Int = folding.regionCount()
+    private val folding = JsonEditorFolding(bodyEditor)
     private val extractionModel = ExtractionModel()
     private val extractionTable = JBTable(extractionModel).apply {
         rowHeight = JBUI.scale(24)
@@ -439,14 +438,14 @@ class ResponsePanel(
     }
 
     private fun setBodyText(text: String, json: Boolean) {
-        bodyEditor.getEditor(true)?.let { clearManualFolds(it) }
+        folding.clear()
         bodyEditor.fileType = if (json) JsonFileType.INSTANCE else PlainTextFileType.INSTANCE
         bodyEditor.text = text
         bodyEditor.setCaretPosition(0)
         applyWrap()
         ApplicationManager.getApplication().invokeLater {
             applyWrap()
-            if (json) installManualFolds()
+            if (json) folding.install()
             updateFoldButton()
             applySearch()
         }
@@ -592,100 +591,13 @@ class ResponsePanel(
     }
 
     private fun toggleFolding() {
-        val editor = bodyEditor.getEditor(true) ?: return
-        if (manualFoldRegions.isEmpty()) installManualFolds()
-        val regions = editor.foldingModel.allFoldRegions
-        if (regions.isEmpty()) return
-        val anyCollapsed = regions.any { !it.isExpanded }
-        if (!anyCollapsed) {
-            val rootStart = regions.minOfOrNull { it.startOffset } ?: return
-            editor.foldingModel.runBatchFoldingOperation {
-                regions.forEach { it.isExpanded = it.startOffset == rootStart }
-            }
-        } else {
-            editor.foldingModel.runBatchFoldingOperation {
-                regions.forEach { it.isExpanded = true }
-            }
-        }
+        folding.toggle()
         updateFoldButton()
-    }
-
-    private fun installManualFolds() {
-        val editor = bodyEditor.getEditor(true) ?: return
-        editor.settings.isLineNumbersShown = true
-        editor.settings.isFoldingOutlineShown = true
-        clearManualFolds(editor)
-        if (editor.foldingModel.allFoldRegions.isNotEmpty()) return
-        val text = bodyEditor.document.text
-        val ranges = jsonFoldRanges(text)
-        if (ranges.isEmpty()) return
-        editor.foldingModel.runBatchFoldingOperation {
-            ranges.forEach { fold ->
-                val region = runCatching {
-                    editor.foldingModel.addFoldRegion(fold.start, fold.end, fold.placeholder)
-                }.getOrNull()
-                if (region != null) {
-                    region.isExpanded = true
-                    manualFoldRegions += region
-                }
-            }
-        }
-    }
-
-    private fun clearManualFolds(editor: com.intellij.openapi.editor.Editor) {
-        val regions = manualFoldRegions.toList()
-        manualFoldRegions.clear()
-        if (regions.isEmpty()) return
-        editor.foldingModel.runBatchFoldingOperation {
-            regions.forEach { region ->
-                if (region.isValid) {
-                    runCatching { editor.foldingModel.removeFoldRegion(region) }
-                }
-            }
-        }
-    }
-
-    private data class JsonFold(val start: Int, val end: Int, val placeholder: String)
-
-    private fun jsonFoldRanges(text: String): List<JsonFold> {
-        val result = ArrayList<JsonFold>()
-        val stack = ArrayDeque<Pair<Int, Char>>()
-        var inString = false
-        var escaped = false
-        text.forEachIndexed { index, c ->
-            if (inString) {
-                when {
-                    escaped -> escaped = false
-                    c == '\\' -> escaped = true
-                    c == '"' -> inString = false
-                }
-                return@forEachIndexed
-            }
-            when (c) {
-                '"' -> inString = true
-                '{', '[' -> stack.addLast(index to c)
-                '}', ']' -> {
-                    val expected = if (c == '}') '{' else '['
-                    if (stack.isNotEmpty() && stack.last().second == expected) {
-                        val (start, opening) = stack.removeLast()
-                        if (index - start >= MIN_FOLD_LENGTH && text.substring(start, index).contains('\n')) {
-                            result += JsonFold(
-                                start,
-                                index + 1,
-                                if (opening == '{') "{…}" else "[…]"
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        return result.sortedBy { it.start }
     }
 
     private fun updateFoldButton() {
         foldButton.isEnabled = lastResponse?.let { it.isJson && it.textual } == true
-        val regions = bodyEditor.getEditor(true)?.foldingModel?.allFoldRegions.orEmpty()
-        foldButton.text = if (regions.any { !it.isExpanded }) "Unfold" else "Fold"
+        foldButton.text = if (folding.isCollapsed()) "Unfold" else "Fold"
     }
 
     private fun formatBytes(bytes: Long): String = when {
@@ -796,7 +708,6 @@ class ResponsePanel(
 
     companion object {
         private const val MAX_SEARCH_MATCHES = 500
-        private const val MIN_FOLD_LENGTH = 8
         private const val VARIABLES_TAB = 2
         private const val NO_EXTRACT_HINT =
             "Add rules in the Extract tab of the request to capture values from a response."

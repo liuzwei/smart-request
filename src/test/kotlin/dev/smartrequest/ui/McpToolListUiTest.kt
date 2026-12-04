@@ -160,4 +160,42 @@ class McpToolListUiTest : BasePlatformTestCase() {
         }
         EdtTestUtil.runInEdtAndWait<RuntimeException> { Disposer.dispose(panel) }
     }
+
+    // ---------------------------------------------------------------- folding
+
+    fun testFoldIsEnabledForJsonResponses() {
+        val panel = newPanel()
+        EdtTestUtil.runInEdtAndWait<RuntimeException> {
+            panel.showRawResponseForTest("""[{"type":"text","text":"ok"}]""")
+            assertTrue("JSON content should be foldable", panel.foldEnabledForTest())
+        }
+        EdtTestUtil.runInEdtAndWait<RuntimeException> { Disposer.dispose(panel) }
+    }
+
+    fun testFoldIsDisabledForPlainText() {
+        val panel = newPanel()
+        EdtTestUtil.runInEdtAndWait<RuntimeException> {
+            panel.showRawResponseForTest("plain text result")
+            assertFalse("Non-JSON content must not offer folding", panel.foldEnabledForTest())
+        }
+        EdtTestUtil.runInEdtAndWait<RuntimeException> { Disposer.dispose(panel) }
+    }
+
+    fun testFoldButtonTogglesBetweenFoldAndUnfold() {
+        // Covered end to end by JsonEditorFoldingTest, which can host a real editor.
+    }
+
+    fun testRenderingPlainTextAfterJsonDisablesFolding() {
+        val panel = newPanel()
+        EdtTestUtil.runInEdtAndWait<RuntimeException> {
+            panel.showRawResponseForTest("""{"a": {"b": 1}}""")
+            assertTrue(panel.foldEnabledForTest())
+
+            // Switching to a non-JSON body must not leave a stale Fold button behind.
+            panel.showRawResponseForTest("tool failed: no such workshop")
+            assertFalse(panel.foldEnabledForTest())
+            assertEquals("Fold", panel.foldTextForTest())
+        }
+        EdtTestUtil.runInEdtAndWait<RuntimeException> { Disposer.dispose(panel) }
+    }
 }

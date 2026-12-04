@@ -10,7 +10,7 @@ plugins {
 
 group = "dev.smartrequest"
 // Pre-release suffix keeps this compatibility line below main's 1.2.0 on IDEs where both can install.
-version = "1.2.5-2024.3"
+version = "1.2.6-2024.3"
 
 repositories {
     mavenCentral()
@@ -95,9 +95,9 @@ intellijPlatform {
 
         changeNotes = """
             <ul>
-              <li>MCP 工具测试的 Request Parameters 新增 Format 按钮，一键把参数的 JSON 重新缩进；无法识别的输入保持原样并给出提示。</li>
-              <li>MCP 工具测试的 Response 新增 Pretty JSON 开关，可在格式化结果和服务器原始返回之间切换。</li>
-              <li>MCP 工具测试的 Response 新增 Copy 按钮，复制当前看到的内容。</li>
+              <li>MCP 工具测试的 Response 现在和请求响应一样支持 JSON 折叠：新增 Fold / Unfold 按钮，工具栏与左侧行号栏的折叠箭头都能用。</li>
+              <li>MCP 工具测试的 Response 新增 Wrap lines 开关。</li>
+              <li>HTTP 响应和 MCP 响应改用同一套折叠实现，两处行为保持一致。</li>
               <li>修复了一些 bug。</li>
             </ul>
         """.trimIndent()
