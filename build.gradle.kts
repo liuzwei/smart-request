@@ -10,7 +10,7 @@ plugins {
 
 group = "dev.smartrequest"
 // Pre-release suffix keeps this compatibility line below main's 1.2.0 on IDEs where both can install.
-version = "1.2.3-2024.3"
+version = "1.2.4-2024.3"
 
 repositories {
     mavenCentral()
@@ -70,6 +70,14 @@ tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach 
 
 tasks.test {
     useJUnitPlatform()
+    // Opt-in switches for the manual live-server probes (see McpLiveProbeTest). Off by default.
+    listOf("smartrequest.mcp.e2e", "smartrequest.mcp.url").forEach { name ->
+        System.getProperty(name)?.let { systemProperty(name, it) }
+    }
+    environment("MCP_TOKEN", System.getenv("MCP_TOKEN") ?: "")
+    testLogging {
+        showStandardStreams = true
+    }
 }
 
 // Ship the license and disclaimer with the plugin distribution, as required by Apache-2.0.
@@ -87,12 +95,12 @@ intellijPlatform {
 
         changeNotes = """
             <ul>
-              <li>请求支持导入 / 导出：整库、单个分组或单个请求均可导出为 JSON，再导入到其他项目。</li>
-              <li>请求树新增搜索框，按名称、方法或 URL 实时过滤请求。</li>
-              <li>请求右键新增 Add to Scenario，可直接把请求加入场景；双击 Scenarios 列表或画布节点体验更顺。</li>
-              <li>Add Step 请求选择器按分组归类，场景画布支持拖拽节点连接点调整连线弧度。</li>
-              <li>响应区新增 Raw 视图，可查看未格式化的原始响应文本。</li>
-              <li>历史记录支持按 URL、方法、环境筛选；环境设置支持导出 / 导入变量。</li>
+              <li>新增 MCP 工具测试：连接 MCP 服务器、列出工具并直接调用，支持 Streamable HTTP 与 HTTP + SSE 两种传输。</li>
+              <li>MCP 连接支持自定义 Header（如 Authorization），工具参数和连接 Header 都支持 {{变量}} 与 {{函数()}} 模板，例如 {{concat('Bearer ', token)}}。</li>
+              <li>左侧栏改为 Requests / Scenarios / MCP 三个可独立折叠展开的分区，点击分区内的请求、场景或 MCP 连接才切换右侧内容。</li>
+              <li>MCP 分区支持添加、编辑、删除连接，连接右键可刷新和编辑。</li>
+              <li>MCP 工具列表按「工具名 + 说明」两行展示，长描述折叠为单行并保留悬停提示。</li>
+              <li>工具栏移除了 Spring 与 MCP 按钮：Spring 扫描改在分组右键菜单 Import Spring Endpoints，MCP 改在左侧栏操作。</li>
               <li>修复了一些 bug。</li>
             </ul>
         """.trimIndent()

@@ -1,5 +1,7 @@
 package dev.smartrequest.model
 
+import dev.smartrequest.mcp.McpConnectionConfig
+import dev.smartrequest.mcp.McpToolCallConfig
 import java.util.UUID
 
 /**
@@ -29,6 +31,8 @@ class SmartRequestState {
     var history: MutableList<RequestHistoryEntry> = mutableListOf()
     var timeoutMs: Int = DEFAULT_TIMEOUT_MS
     var followRedirects: Boolean = true
+    var mcpConnections: MutableList<McpConnectionConfig> = mutableListOf()
+    var mcpToolCalls: MutableList<McpToolCallConfig> = mutableListOf()
 
     fun normalize() {
         if (version < 1) version = 1
@@ -57,6 +61,9 @@ class SmartRequestState {
         if (history.size > MAX_HISTORY) {
             history = history.take(MAX_HISTORY).toMutableList()
         }
+
+        mcpConnections.forEach { it.normalize() }
+        mcpToolCalls.forEach { it.normalize() }
     }
 
     fun scenario(id: String): ScenarioConfig? = scenarios.firstOrNull { it.id == id }

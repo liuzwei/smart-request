@@ -125,19 +125,14 @@ class ScenarioListPanel(
             isOpaque = false
             border = JBUI.Borders.emptyBottom(2)
         }
-        val titleRow = JPanel(BorderLayout()).apply {
+        // The section title lives on the collapsible header above, so the row only holds the
+        // actions. They are left-aligned to line up with the MCP section's buttons.
+        val actionRow = JPanel(FlowLayout(FlowLayout.LEFT, 2, 0)).apply {
             isOpaque = false
-            add(JBLabel("Scenarios").apply { font = font.deriveFont(Font.BOLD) }, BorderLayout.WEST)
-            add(
-                JPanel(FlowLayout(FlowLayout.RIGHT, 2, 0)).apply {
-                    isOpaque = false
-                    add(newButton)
-                    add(moreButton)
-                },
-                BorderLayout.EAST
-            )
+            add(newButton)
+            add(moreButton)
         }
-        header.add(titleRow, BorderLayout.NORTH)
+        header.add(actionRow, BorderLayout.NORTH)
         header.add(searchField, BorderLayout.CENTER)
         return header
     }

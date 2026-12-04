@@ -81,6 +81,23 @@
 - 运行后 `Response` Tab 可查看选中步骤的响应（来自本次运行保留数据）。
 - 抓取值只存在于本次运行，不写回环境；面板列出最终变量可复制。
 
+### MCP 工具测试
+
+把 MCP 服务器当成一组可调用的接口来试：连上之后列出 `tools/list` 返回的工具，填参数直接调 `tools/call`。
+
+- 左侧 `MCP` 分区管理连接：`+` 新建，右键 `Refresh` / `Edit…`，编辑对话框可改名称、传输方式、地址、超时和 Header。
+- 传输方式支持 `Streamable HTTP`（默认）和 `HTTP + SSE`；`STDIO` 已在模型中预留，暂未实现。
+- 连接 Header 用来放鉴权，例如 `Authorization: Bearer ...`，随每次 JSON-RPC 请求发送。
+- 工具列表按「工具名 + 说明」两行展示，名称加粗、说明折叠为单行，支持过滤；选中工具后按 `inputSchema` 自动生成参数模板。
+- 参数和 Header 都支持 `{{变量}}` 与 `{{函数()}}` 模板，变量取自当前激活环境：
+
+  ```json
+  {"auth": "{{concat('Bearer ', token)}}", "limit": {{pageSize}}}
+  ```
+
+  模板在发出前解析，变量未定义或解析后不是合法 JSON 会直接报错。需要保留数字/布尔类型时不加引号。
+- 响应区按 JSON 高亮展示工具的返回内容。
+
 ### 复制为 cURL
 
 请求右键 → `Copy as cURL`，支持 Linux 和 PowerShell 格式，生成解析后的最终请求。
@@ -105,8 +122,7 @@ URL 和 `Params` 表格是同一份数据的两个视图，任意一侧改动立
 
 ### Spring Controller 导入
 
-- 工具栏 `Spring` 按钮扫描项目中的 Spring MVC Controller。
-- 识别 `@RestController`、`@GetMapping`、`@PostMapping` 等注解。
+- 分组右键菜单 `Import Spring Endpoints` 扫描项目中的 Spring MVC Controller。识别 `@RestController`、`@GetMapping`、`@PostMapping` 等注解。
 - 按稳定 key 更新已有请求，不覆盖用户编辑的参数和 Body。
 - Gutter 图标：Controller 类名和方法名左侧显示图标，一键生成/更新请求。
 
@@ -192,13 +208,18 @@ src/main/kotlin/dev/smartrequest/
 ├── http/                     # HTTP 传输、请求准备、URL 构建、cURL 生成
 ├── template/                 # {{expression}} 解析、内置函数、RSA
 ├── model/                    # 持久化模型（环境、请求、场景、历史）
+├── mcp/                      # MCP 客户端：JSON-RPC 2.0、Streamable HTTP/SSE 传输
 ├── scenario/                 # 场景编排：图编辑、校验、DAG 执行
 ├── extract/                  # 响应提取：JSON 路径求值、写回变量
 ├── service/                  # 项目级 PersistentStateComponent
 ├── spring/                   # Spring Controller PSI 扫描、请求生成
 ├── ui/
 │   ├── SmartRequestPanel.kt  # 主面板
-│   ├── RequestTreePanel.kt   # 左侧请求树
+│   ├── CollapsibleSection.kt # 左侧栏可折叠分区
+│   ├── RequestTreePanel.kt   # Requests 分区：请求树
+│   ├── ScenarioListPanel.kt  # Scenarios 分区：场景列表
+│   ├── McpServerListPanel.kt # MCP 分区：连接列表
+│   ├── McpPanel.kt           # MCP 工具测试面板
 │   ├── ScenarioEditorPanel.kt# 场景编辑器
 │   ├── ScenarioGraphCanvas.kt# 活动网络图画布
 │   └── dialogs/              # 对话框
@@ -224,6 +245,7 @@ src/main/kotlin/dev/smartrequest/
 - 不支持 multipart/form-data、文件上传、二进制 Body。
 - 不支持 Cookie 持久化、代理、自定义 SSL 证书、OAuth2。
 - 没有 pre-request/post-response 脚本、断言、批量 Runner。
+- MCP 只支持 Streamable HTTP 和 HTTP + SSE，`STDIO` 传输尚未实现；工具调用不会写回环境变量。
 - 场景不支持循环、条件分支、失败分支、延迟和定时运行。
 - 环境变量和请求历史快照明文保存在 `.idea/smart-request.xml`。
 - 响应缓存只在当前 IDE 会话有效。

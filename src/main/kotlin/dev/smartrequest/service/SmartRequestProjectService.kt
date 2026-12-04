@@ -7,6 +7,8 @@ import com.intellij.openapi.components.Storage
 import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
 import dev.smartrequest.http.QueryParams
+import dev.smartrequest.mcp.McpConnectionConfig
+import dev.smartrequest.mcp.McpToolCallConfig
 import dev.smartrequest.model.EnvironmentConfig
 import dev.smartrequest.model.FunctionDefinition
 import dev.smartrequest.model.SmartRequestState
@@ -428,6 +430,89 @@ class SmartRequestProjectService : PersistentStateComponent<SmartRequestState> {
     fun normalizeAndNotify() {
         myState.normalize()
         notifyChanged()
+    }
+
+    // ---- MCP connections ----
+
+    fun mcpConnections(): List<McpConnectionConfig> = myState.mcpConnections
+
+    fun mcpConnection(id: String): McpConnectionConfig? =
+        myState.mcpConnections.firstOrNull { it.id == id }
+
+    fun addMcpConnection(name: String): McpConnectionConfig {
+        val connection = McpConnectionConfig(name = uniqueMcpConnectionName(name))
+        myState.mcpConnections.add(connection)
+        notifyChanged()
+        return connection
+    }
+
+    fun updateMcpConnection(connection: McpConnectionConfig) {
+        val index = myState.mcpConnections.indexOfFirst { it.id == connection.id }
+        if (index >= 0) {
+            myState.mcpConnections[index] = connection
+            connection.normalize()
+            notifyChanged()
+        }
+    }
+
+    fun removeMcpConnection(id: String) {
+        if (myState.mcpConnections.removeAll { it.id == id }) {
+            // Also remove tool calls that reference this connection so the tree stays clean.
+            myState.mcpToolCalls.removeAll { it.connectionId == id }
+            notifyChanged()
+        }
+    }
+
+    fun uniqueMcpConnectionName(base: String): String {
+        val requested = base.trim().ifEmpty { "MCP Server" }
+        if (myState.mcpConnections.none { it.name == requested }) return requested
+        var index = 2
+        while (myState.mcpConnections.any { it.name == "$requested $index" }) index++
+        return "$requested $index"
+    }
+
+    // ---- MCP tool calls ----
+
+    fun mcpToolCalls(): List<McpToolCallConfig> = myState.mcpToolCalls
+
+    fun mcpToolCall(id: String): McpToolCallConfig? =
+        myState.mcpToolCalls.firstOrNull { it.id == id }
+
+    fun addMcpToolCall(
+        name: String,
+        connectionId: String,
+        toolName: String = ""
+    ): McpToolCallConfig {
+        val call = McpToolCallConfig(
+            name = uniqueMcpToolCallName(name),
+            connectionId = connectionId,
+            toolName = toolName
+        )
+        myState.mcpToolCalls.add(call)
+        notifyChanged()
+        return call
+    }
+
+    fun updateMcpToolCall(id: String, updater: (McpToolCallConfig) -> Unit): Boolean {
+        val call = myState.mcpToolCalls.firstOrNull { it.id == id } ?: return false
+        updater(call)
+        call.normalize()
+        notifyChanged()
+        return true
+    }
+
+    fun removeMcpToolCall(id: String) {
+        if (myState.mcpToolCalls.removeAll { it.id == id }) {
+            notifyChanged()
+        }
+    }
+
+    private fun uniqueMcpToolCallName(base: String): String {
+        val requested = base.trim().ifEmpty { "New Tool Call" }
+        if (myState.mcpToolCalls.none { it.name == requested }) return requested
+        var index = 2
+        while (myState.mcpToolCalls.any { it.name == "$requested $index" }) index++
+        return "$requested $index"
     }
 
     companion object {

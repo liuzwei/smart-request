@@ -84,11 +84,20 @@ class SmartRequestPanel(
     private val editorPanel: RequestEditorPanel
     private val emptyPanel: JPanel
     private val scenarioListPanel: ScenarioListPanel
+    private val mcpPanel: McpPanel
+    private val mcpServerListPanel: McpServerListPanel
+    private val requestsSection: CollapsibleSection
+    private val scenariosSection: CollapsibleSection
+    private val mcpSection: CollapsibleSection
     private val contentCards = JBPanel<JBPanel<*>>(CardLayout())
     private val scenarioHost = JBPanel<JBPanel<*>>(BorderLayout())
     private var scenarioPanel: ScenarioEditorPanel? = null
     private var openScenarioId: String? = null
     private var currentContentCard: String = CARD_REQUEST
+    /** Which sidebar section owns the right pane: one of the SECTION_* constants. */
+    private var activeSection: String = SECTION_REQUESTS
+    /** The MCP server whose summary the right pane shows while the MCP section is active. */
+    private var activeMcpConnectionId: String? = null
 
     private var inFlight: CompletableFuture<HttpResponseData>? = null
     private var activeSendId: String? = null
@@ -100,6 +109,7 @@ class SmartRequestPanel(
         refreshGlobals()
         editorPanel.refreshVariables()
         closeScenarioIfDeleted()
+        refreshMcpSummary()
     }
 
     init {
@@ -131,6 +141,38 @@ class SmartRequestPanel(
             onRunExtract = { runExtractionForCurrentRequest() }
         )
         scenarioListPanel = ScenarioListPanel(project) { openScenario(it) }
+        mcpPanel = McpPanel(project)
+        mcpServerListPanel = McpServerListPanel(
+            project = project,
+            onSelect = { connection ->
+                markSectionActive(SECTION_MCP)
+                mcpPanel.setActiveConnection(connection)
+                activeMcpConnectionId = connection.id
+                currentContentCard = CARD_MCP
+                (contentCards.layout as CardLayout).show(contentCards, CARD_MCP)
+            },
+            onEdit = { openMcpConnectionDialog() }
+        )
+
+        // The sidebar is three sections, like the IDE's own Explorer: Requests, Scenarios and MCP.
+        // The title bar only toggles expand/collapse; the right pane switches when the user clicks
+        // an item inside a section, and the caller is responsible for calling setActive at that time.
+        requestsSection = CollapsibleSection(
+            title = "Requests",
+            initiallyExpanded = true,
+            preferredBodyHeight = 300
+        ).apply { setBody(treePanel) }
+        scenariosSection = CollapsibleSection(
+            title = "Scenarios",
+            initiallyExpanded = true,
+            preferredBodyHeight = 180
+        ).apply { setBody(scenarioListPanel) }
+        mcpSection = CollapsibleSection(
+            title = "MCP",
+            initiallyExpanded = true,
+            preferredBodyHeight = 160
+        ).apply { setBody(mcpServerListPanel) }
+
         emptyPanel = buildEmptyPanel()
         editorCards.add(emptyPanel, CARD_EMPTY)
         editorCards.add(editorPanel, CARD_EDITOR)
@@ -223,7 +265,6 @@ class SmartRequestPanel(
             add(flatButton("Settings", null) { openGlobalSettings() }.apply {
                 toolTipText = "Request timeout and redirects"
             })
-            add(flatButton("Spring", null) { importSpringEndpoints(null) })
         }
         toolbar.add(left, BorderLayout.WEST)
         toolbar.add(right, BorderLayout.EAST)
@@ -238,21 +279,47 @@ class SmartRequestPanel(
         }
         contentCards.add(requestSplit, CARD_REQUEST)
         contentCards.add(scenarioHost, CARD_SCENARIO)
+        contentCards.add(mcpPanel, CARD_MCP)
         (contentCards.layout as CardLayout).show(contentCards, CARD_REQUEST)
 
-        val leftSplit = OnePixelSplitter(true, 0.7f).apply {
-            firstComponent = treePanel
-            secondComponent = scenarioListPanel
-            dividerWidth = 1
+        // The sidebar stacks the three sections. A BoxLayout hands every expanded section its preferred
+        // height and lets the leftover space fall to the glue at the end, which is what makes a
+        // collapsed section visibly give its room back to its neighbours.
+        val stack = JPanel()
+        stack.layout = javax.swing.BoxLayout(stack, javax.swing.BoxLayout.Y_AXIS)
+        stack.isOpaque = false
+        stack.add(requestsSection)
+        stack.add(scenariosSection)
+        stack.add(mcpSection)
+        stack.add(javax.swing.Box.createVerticalGlue())
+
+        val sidebar = JBPanel<JBPanel<*>>(BorderLayout()).apply {
+            isOpaque = false
+            add(stack, BorderLayout.NORTH)
         }
+        val sidebarScroll = com.intellij.ui.components.JBScrollPane(sidebar).apply {
+            border = JBUI.Borders.empty()
+            verticalScrollBarPolicy = javax.swing.ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED
+            horizontalScrollBarPolicy = javax.swing.ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
+        }
+
         val mainSplit = OnePixelSplitter(false, 0.34f).apply {
-            firstComponent = leftSplit
+            firstComponent = sidebarScroll
             secondComponent = contentCards
             dividerWidth = 1
         }
-        treePanel.minimumSize = Dimension(JBUI.scale(150), JBUI.scale(120))
-        scenarioListPanel.minimumSize = Dimension(JBUI.scale(150), JBUI.scale(100))
+        sidebarScroll.minimumSize = Dimension(JBUI.scale(150), JBUI.scale(120))
         return mainSplit
+    }
+
+    /** Keeps the MCP summary in step with edits made in the dialog (rename, delete, reorder). */
+    private fun refreshMcpSummary() {
+        val connection = activeMcpConnectionId?.let { service.mcpConnection(it) }
+            ?: service.mcpConnections().firstOrNull()
+        activeMcpConnectionId = connection?.id
+        if (activeSection == SECTION_MCP && currentContentCard == CARD_MCP) {
+            mcpPanel.setActiveConnection(connection)
+        }
     }
 
     private fun buildEmptyPanel(): JPanel {
@@ -319,6 +386,9 @@ class SmartRequestPanel(
     }
 
     private fun openRequest(request: HttpRequestConfig) {
+        // Selecting a request makes Requests the active section, so the sidebar highlights it and
+        // the right pane shows the request editor even when Scenarios or MCP was open before.
+        markSectionActive(SECTION_REQUESTS)
         showRequestCard()
         if (currentRequest?.id == request.id) return
         currentRequest = request
@@ -332,6 +402,14 @@ class SmartRequestPanel(
             editorPanel.setSending(false)
             showCachedResponse(request.id)
         }
+    }
+
+    /** Only flips the highlight; the caller decides what the right pane shows. */
+    private fun markSectionActive(section: String) {
+        activeSection = section
+        requestsSection.setActive(section == SECTION_REQUESTS)
+        scenariosSection.setActive(section == SECTION_SCENARIOS)
+        mcpSection.setActive(section == SECTION_MCP)
     }
 
     private fun showCachedResponse(requestId: String) {
@@ -380,6 +458,7 @@ class SmartRequestPanel(
 
     /** Opens [scenario] in the right pane, reusing the panel when the same scenario is selected. */
     private fun openScenario(scenario: ScenarioConfig) {
+        markSectionActive(SECTION_SCENARIOS)
         if (openScenarioId == scenario.id && scenarioPanel != null) {
             showScenarioCard()
             return
@@ -726,6 +805,19 @@ class SmartRequestPanel(
         notify("cURL command copied (${format.label}).", NotificationType.INFORMATION)
     }
 
+    private fun openMcpConnectionDialog() {
+        val dialog = dev.smartrequest.ui.dialogs.McpConnectionDialog(project, service)
+        if (dialog.showAndGet()) {
+            mcpServerListPanel.rebuild()
+            val connection = activeMcpConnectionId?.let { service.mcpConnection(it) }
+                ?: service.mcpConnections().firstOrNull()
+            mcpServerListPanel.select(connection)
+            activeMcpConnectionId = connection?.id
+            // Keep the tool tester pointed at a connection that still exists after the edit.
+            mcpPanel.setActiveConnection(connection)
+        }
+    }
+
     private fun openEnvironmentDialog() {
         val dialog = EnvironmentDialog(project, service.state(), service)
         if (dialog.showAndGet()) {
@@ -1064,6 +1156,8 @@ class SmartRequestPanel(
         scenarioPanel = null
         openScenarioId = null
         scenarioListPanel.dispose()
+        mcpPanel.dispose()
+        mcpServerListPanel.dispose()
     }
 
     // Test hooks: inspect the embedded scenario pane without opening a window.
@@ -1073,6 +1167,21 @@ class SmartRequestPanel(
     internal fun scenarioPanelForTest(): ScenarioEditorPanel? = scenarioPanel
 
     internal fun contentCardForTest(): String = currentContentCard
+
+    internal fun activeSectionForTest(): String = activeSection
+
+    internal fun requestsSectionForTest(): CollapsibleSection = requestsSection
+
+    internal fun scenariosSectionForTest(): CollapsibleSection = scenariosSection
+
+    internal fun mcpSectionForTest(): CollapsibleSection = mcpSection
+
+    internal fun mcpServerListPanelForTest(): McpServerListPanel = mcpServerListPanel
+
+    /** Marks [section] active in the sidebar without switching the right pane; for tests. */
+    internal fun activateSectionForTest(section: String) {
+        markSectionActive(section)
+    }
 
     private data class CachedResponse(
         val response: HttpResponseData?,
@@ -1085,6 +1194,11 @@ class SmartRequestPanel(
         private const val CARD_EDITOR = "editor"
         private const val CARD_REQUEST = "request"
         private const val CARD_SCENARIO = "scenario"
+        private const val CARD_MCP = "mcp"
+
+        private const val SECTION_REQUESTS = "requests"
+        private const val SECTION_SCENARIOS = "scenarios"
+        private const val SECTION_MCP = "mcp"
         private const val SPRING_GROUP_NAME = "Spring Controllers"
         private const val HISTORY_GROUP_NAME = "History"
         private const val RESPONSE_CACHE_SIZE = 10

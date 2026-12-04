@@ -3,6 +3,40 @@
 本项目的重要变更都会记录在这里，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.2.4-2024.3] - 2026-12-04
+
+### Added
+
+- MCP 工具测试：新增 `MCP` 分区和工具测试面板，可以连接 MCP 服务器、浏览 `tools/list` 返回的工具并直接调用
+  `tools/call`，响应区按 JSON 高亮展示结果。传输方式支持 `Streamable HTTP`（默认，每次请求直接 POST）和
+  `HTTP + SSE`（旧版，先 GET 读取 `endpoint` 帧再 POST）；`STDIO` 已在模型中预留，暂未实现。
+- MCP 连接支持自定义 Header，`Authorization: Bearer eyJhbGciOi...` 这类鉴权信息随每次 JSON-RPC 请求发送。
+- MCP 工具参数和连接 Header 都支持 `{{变量}}` 与 `{{函数()}}` 模板，变量取自当前激活环境，例如
+  `{"auth": "{{concat('Bearer ', token)}}"}`。模板在发出前完成解析：变量未定义或解析后不是合法 JSON 会直接报错，
+  不会把字面量 `{{...}}` 发给服务器。值需要保留数字或布尔类型时不加引号（`{"limit": {{pageSize}}}`）。
+- MCP 分区内可添加、编辑、删除连接，连接右键提供 `Refresh` 和 `Edit…`。
+- MCP 工具列表按「工具名 + 说明」两行渲染：名称加粗，说明灰色小字并折叠为单行，完整描述保留在悬停提示中。
+
+### Changed
+
+- 左侧栏由「请求树 + 场景列表」上下分割改为 `Requests` / `Scenarios` / `MCP` 三个可折叠分区，每区独立展开收起，
+  展开一个不会收起其他分区。
+- 点击分区标题**只做折叠展开**，不再切换右侧内容；只有点击分区内的请求、场景或 MCP 连接才会切换右侧面板。
+  这样去掉了点击标题就跳走、需要再点回来的来回操作。
+- 移除工具栏的 `Spring` 和 `MCP` 按钮。Spring 扫描改为分组右键菜单的 `Import Spring Endpoints`，
+  MCP 操作集中在左侧栏。
+- 去掉请求树和场景列表内部重复的 `Requests` / `Scenarios` 标题，标题只保留在分区头上。
+- MCP 工具测试面板去掉了重复的连接下拉框和 `Edit…` 按钮（左侧栏已能选择和管理连接），右侧也去掉了与左侧
+  重复的工具名和描述，改为 `Request Parameters` 标题并在其后显示当前工具名。
+
+### Fixed
+
+- 点击左侧 `MCP` 分区里已经选中的连接没有反应。原因是列表在构建时就把第一条设为选中，再次点击选择没有变化，
+  `ListSelectionListener` 不会触发；现在左键点击总会切换右侧面板。
+- 刷新或编辑连接导致列表重建时，右侧面板会被强行切走；现在列表重建不再改动右侧内容。
+- MCP 工具测试面板左侧 `Tools` 标题被过滤输入框覆盖而始终不可见。
+- 打开工具窗口时因分区尚未创建就回调 `setActive` 而抛 `NullPointerException`，导致整个面板空白。
+
 ## [1.2.3-2024.3] - 2026-11-24
 
 ### Added

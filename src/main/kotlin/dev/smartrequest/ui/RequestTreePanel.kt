@@ -223,9 +223,6 @@ class RequestTreePanel(
             isOpaque = false
             border = JBUI.Borders.emptyBottom(2)
         }
-        val title = JBLabel("Requests").apply {
-            font = font.deriveFont(Font.BOLD)
-        }
         val field = com.intellij.ui.components.JBTextField().apply {
             emptyText.text = "Filter requests"
             document.addDocumentListener(object : javax.swing.event.DocumentListener {
@@ -249,7 +246,6 @@ class RequestTreePanel(
                 add(smallButton("Export", "Export all requests to a JSON file") { onExportRequests.invoke(null) })
             }
         }
-        header.add(title, BorderLayout.NORTH)
         header.add(buttons, BorderLayout.CENTER)
         header.add(field, BorderLayout.SOUTH)
         return header
