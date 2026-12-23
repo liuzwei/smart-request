@@ -120,9 +120,18 @@ class CollapsibleSection(
 
     fun isActive(): Boolean = activeState
 
-    /** Height the section takes when expanded, used by the sidebar to share the space. */
-    fun preferredExpandedHeight(): Int =
-        if (preferredBodyHeight > 0) preferredBodyHeight else titleBar.preferredSize.height
+    /**
+     * An expanded section may grow to use any height its collapsed siblings leave behind, so a
+     * single expanded section fills the sidebar. A collapsed section stays at its title-bar height.
+     */
+    override fun getMaximumSize(): Dimension {
+        val width = super.getMaximumSize().width
+        return if (expandedState) {
+            Dimension(width, Int.MAX_VALUE)
+        } else {
+            Dimension(width, preferredSize.height)
+        }
+    }
 
     private fun applyExpanded() {
         chevron.icon = if (expandedState) AllIcons.General.ArrowDown else AllIcons.General.ArrowRight

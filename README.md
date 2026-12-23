@@ -31,6 +31,8 @@
 ### 请求与分组
 
 - 项目级请求树，支持一级分组。
+- 左侧栏 `Requests` / `Scenarios` / `MCP` 三个分区可各自折叠；收起其余分区后，展开的分区会占满整个侧边栏，
+  留出更多显示空间。
 - 新建、重命名、复制、删除请求和分组。
 - 右键请求 → `Move to Group` 移动到其他分组或新建分组。
 - 拖拽排序：分组和请求都可以拖动调整顺序。
@@ -218,6 +220,7 @@ src/main/kotlin/dev/smartrequest/
 ├── ui/
 │   ├── SmartRequestPanel.kt  # 主面板
 │   ├── CollapsibleSection.kt # 左侧栏可折叠分区
+│   ├── SidebarStackPanel.kt  # 左侧栏分区容器：撑满侧边栏、不足时滚动
 │   ├── RequestTreePanel.kt   # Requests 分区：请求树
 │   ├── ScenarioListPanel.kt  # Scenarios 分区：场景列表
 │   ├── McpServerListPanel.kt # MCP 分区：连接列表

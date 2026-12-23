@@ -282,22 +282,17 @@ class SmartRequestPanel(
         contentCards.add(mcpPanel, CARD_MCP)
         (contentCards.layout as CardLayout).show(contentCards, CARD_REQUEST)
 
-        // The sidebar stacks the three sections. A BoxLayout hands every expanded section its preferred
-        // height and lets the leftover space fall to the glue at the end, which is what makes a
-        // collapsed section visibly give its room back to its neighbours.
-        val stack = JPanel()
+        // The sidebar stacks the three sections. BoxLayout gives every section its preferred height
+        // first, then shares the leftover height between the ones whose maximum allows growing — the
+        // expanded sections. With no glue at the end, collapsing Scenarios and MCP hands their room
+        // to Requests, which then fills the whole sidebar.
+        val stack = SidebarStackPanel()
         stack.layout = javax.swing.BoxLayout(stack, javax.swing.BoxLayout.Y_AXIS)
-        stack.isOpaque = false
         stack.add(requestsSection)
         stack.add(scenariosSection)
         stack.add(mcpSection)
-        stack.add(javax.swing.Box.createVerticalGlue())
 
-        val sidebar = JBPanel<JBPanel<*>>(BorderLayout()).apply {
-            isOpaque = false
-            add(stack, BorderLayout.NORTH)
-        }
-        val sidebarScroll = com.intellij.ui.components.JBScrollPane(sidebar).apply {
+        val sidebarScroll = com.intellij.ui.components.JBScrollPane(stack).apply {
             border = JBUI.Borders.empty()
             verticalScrollBarPolicy = javax.swing.ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED
             horizontalScrollBarPolicy = javax.swing.ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER

@@ -10,7 +10,7 @@ plugins {
 
 group = "dev.smartrequest"
 // Pre-release suffix keeps this compatibility line below main's 1.2.0 on IDEs where both can install.
-version = "1.2.6-2024.3"
+version = "1.2.7-2024.3"
 
 repositories {
     mavenCentral()
@@ -95,9 +95,8 @@ intellijPlatform {
 
         changeNotes = """
             <ul>
-              <li>MCP 工具测试的 Response 现在和请求响应一样支持 JSON 折叠：新增 Fold / Unfold 按钮，工具栏与左侧行号栏的折叠箭头都能用。</li>
-              <li>MCP 工具测试的 Response 新增 Wrap lines 开关。</li>
-              <li>HTTP 响应和 MCP 响应改用同一套折叠实现，两处行为保持一致。</li>
+              <li>左侧栏分区会利用整个侧边栏高度：只展开 Requests、Scenarios 或 MCP 中的一个时，该分区会自动占满剩余空间，收起其他两个后 Requests 可以显示更多请求。</li>
+              <li>多个分区同时展开时，多余高度由它们共享；窗口高度不足时仍然可以滚动。</li>
               <li>修复了一些 bug。</li>
             </ul>
         """.trimIndent()
